@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Secrets and local env (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Local databases / runtime data
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Local HTTPS certificate (contains private key)
+*.pfx
+*.p12
+localhost.pfx
+
+# Logs and caches
+*.log
+npm-debug.log*
+.npm
+.cache/
+dist/
+build/
+coverage/
+.tmp/
+temp/
+tmp/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+*.swp
+*.swo
+
+# Agent / local tooling noise (if present)
+.cursor/
+agent-transcripts/

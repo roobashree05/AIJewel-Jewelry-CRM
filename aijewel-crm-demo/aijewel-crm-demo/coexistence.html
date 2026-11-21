@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIJewel — WhatsApp Business App coexistence</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="content" style="max-width:760px;margin:0 auto;">
+  <div class="page-head">
+    <div>
+      <h2>WhatsApp Business App coexistence</h2>
+      <div class="page-sub">Separate signup page. The rest of the CRM is unchanged. This does not add, register, or migrate a phone number.</div>
+    </div>
+    <a class="btn" href="index.html">Back to CRM</a>
+  </div>
+
+  <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+    <p>Use this only for a number that is already logged in on the WhatsApp Business mobile app and should stay logged in there. Meta must still approve your app as a Solution Partner or Tech Provider. This page cannot confirm that approval.</p>
+    <p class="muted" id="coSetup">Checking the server…</p>
+    <button class="btn btn-gold" id="coStart" disabled>Connect existing WhatsApp Business app</button>
+    <div id="coResult" class="muted"></div>
+  </div>
+</div>
+<script src="js/config.js"></script>
+<script src="js/coexistence.js"></script>
+</body>
+</html>
