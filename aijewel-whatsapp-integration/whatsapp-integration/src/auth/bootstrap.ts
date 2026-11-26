@@ -14,3 +14,18 @@ export function ensureBootstrapAdmin(): "created" | "exists" | "skipped" | "weak
   Repo.createUser(email, "Admin", "admin", hashPassword(pw));
   return "created";
 }
+
+/**
+ * Optional Meta App Review demo agent. Enabled only when SEED_META_REVIEWER=true and email/password are set.
+ * Creates the account if missing; does not overwrite an existing password.
+ */
+export function ensureMetaReviewer(): "created" | "exists" | "skipped" | "weak-password" {
+  if (!config.auth.seedMetaReviewer) return "skipped";
+  const email = config.auth.metaReviewerEmail;
+  const pw = config.auth.metaReviewerPassword;
+  if (!email || !pw) return "skipped";
+  if (passwordProblem(pw)) return "weak-password";
+  if (Repo.findUserByEmail(email)) return "exists";
+  Repo.createUser(email, config.auth.metaReviewerName || "Meta Reviewer", "agent", hashPassword(pw));
+  return "created";
+}

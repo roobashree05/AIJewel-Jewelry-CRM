@@ -27,6 +27,16 @@ export const config = {
   corsOrigins: clean(process.env.CORS_ORIGINS).split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean),
   databaseFile: process.env.DATABASE_FILE || "./data/whatsapp.db",
 
+  /**
+   * Optional absolute/relative path to the CRM static folder (index.html, js/, css/).
+   * When set (or when the default monorepo path exists), Express serves the CRM on the same origin
+   * as the API — required for simple production hosting (Render) without ngrok or a second proxy.
+   */
+  crmStaticDir: clean(process.env.CRM_STATIC_DIR),
+
+  /** Bind address. Containers/PaaS need 0.0.0.0; local default is fine either way. */
+  listenHost: clean(process.env.LISTEN_HOST) || "0.0.0.0",
+
   whatsappProvider: process.env.WHATSAPP_PROVIDER || "mock",
 
   meta: {
@@ -80,6 +90,16 @@ export const config = {
     /** Only used once, to create the first admin when the users table is empty. */
     bootstrapAdminEmail: clean(process.env.ADMIN_EMAIL).toLowerCase(),
     bootstrapAdminPassword: process.env.ADMIN_PASSWORD || "",
+    /**
+     * When true, POST /api/auth/register creates an agent account (for Meta App Review demos).
+     * Keep false in production customer deployments unless you intentionally want open signup.
+     */
+    allowPublicRegistration: process.env.ALLOW_PUBLIC_REGISTRATION === "true",
+    /** Optional Meta App Review demo agent. Created/updated when SEED_META_REVIEWER=true. */
+    metaReviewerEmail: clean(process.env.META_REVIEWER_EMAIL).toLowerCase(),
+    metaReviewerPassword: process.env.META_REVIEWER_PASSWORD || "",
+    metaReviewerName: clean(process.env.META_REVIEWER_NAME) || "Meta Reviewer",
+    seedMetaReviewer: process.env.SEED_META_REVIEWER === "true",
   },
 
   security: {

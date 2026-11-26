@@ -69,14 +69,16 @@ ADMIN_PASSWORD=<10+ characters, letters and numbers>
 ```
 
 Restart `npm run dev` (the first administrator is created once; then **delete `ADMIN_PASSWORD` from `.env`**).
-The CRM has no login page yet (adding one would change the UI, so it needs your approval). Until then:
+
+Open the CRM and use the **Sign in** screen with that email and password. When `AUTH_REQUIRED=true`, CRM pages stay hidden until login succeeds. See `META_APP_REVIEW.md` for reviewer demo users and the recording checklist.
+
+Optional CLI token (automation only):
 
 ```powershell
 npm run auth:token -- you@yourcompany.com     # prints a token (valid JWT_EXPIRES_MINUTES, default 8 hours)
 ```
 
-Paste it into `aijewel-crm-demo\js\config.js` as `window.AIJEWEL_API_TOKEN = "...";` and reload the CRM.
-Treat the token like a password and keep the CRM website private (it is visible to anyone who can open that file).
+You can paste it into `aijewel-crm-demo\js\config.js` as `window.AIJEWEL_API_TOKEN` for scripts; prefer the Sign-in screen for Meta App Review.
 
 ## 5. REAL WhatsApp through Meta (needs your own Meta setup, see section 6)
 

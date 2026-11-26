@@ -27,6 +27,9 @@ npm-debug.log*
 dist/
 build/
 coverage/
+# Render build copies CRM static files here (do not commit)
+**/public-crm/
+backups/
 .tmp/
 temp/
 tmp/

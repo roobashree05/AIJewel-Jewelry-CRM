@@ -127,7 +127,7 @@ implemented so far.
 | Voice Bot | 🟡 UI simulation only | Requires an external voice/AI provider (e.g. a telephony provider's voice-bot product, or a custom ASR→LLM→TTS pipeline) — needs a provider decision from you first |
 | Reports | 🟡 Dashboard-only real data so far | Extending real data to full charts is mostly reusing `dashboardStats()`-style queries; bounded, no external service |
 | Notifications | ⚠️ Still simulated in-browser | Needs a `notifications` table + emitting them from the same places `logAudit` is now called; small, no external service |
-| Users / Roles / Permissions / Auth | ❌ Not implemented | Needs a real auth system (sessions or JWT), a `users` table with hashed passwords, and role checks on every route — a deliberate, security-sensitive piece of work, not something to bolt on quickly |
+| Users / Roles / Permissions / Auth | ✅ Implemented | JWT + scrypt passwords, CRM Sign in / Sign out gate when `AUTH_REQUIRED=true`, admin user management, optional public registration, Meta reviewer seed — see `META_APP_REVIEW.md` |
 | Call recording | ❌ Not implemented | Requires your own WebRTC client capturing media client-side + object storage (S3 or similar) — Meta/WhatsApp does not provide recordings |
 | Call transcription | ❌ Not implemented | Requires a speech-to-text provider (e.g. a cloud STT API) once recording exists |
 | Native video calling | ❌ Not available from WhatsApp | Already correctly implemented as a real fallback: sends an actual WhatsApp message with a meeting link, since the WhatsApp Business Platform has no native video calling API |
@@ -223,7 +223,7 @@ and I'll fix it against the real error, not a guess.
 17. Export CSV — click Export on the Leads page; real backend-generated file
 18. **Fully working (✅):** Leads CRUD, CSV import/export, Dashboard real counts, Audit Logs, Calendar (real meetings), Knowledge Base (real articles), WhatsApp messaging/conversations (mock or Meta provider), Calls list + real call attempt/rejection
 19. **Requires external credentials (⚠️):** Real Meta message delivery, real inbound webhook, voice calling approval
-20. **Not implemented — needs further phases (❌/🟡):** Campaigns, Voice Bot, Reports charts beyond dashboard, Notifications persistence, Users/Roles/Auth, call recording, call transcription
+20. **Not implemented — needs further phases (❌/🟡):** Campaigns, Voice Bot, Reports charts beyond dashboard, Notifications persistence, call recording, call transcription (Auth/Users is implemented — see row in §F)
 
 If you'd like me to continue, tell me which module to build next —
 Notifications (small, no external service) or Campaigns are the next

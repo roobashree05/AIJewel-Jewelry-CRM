@@ -1,0 +1,81 @@
+# Render Blueprint — AIJewel CRM (API + existing static CRM on one service)
+# Docs: https://render.com/docs/blueprint-spec
+# Do not put secrets in this file. Set them in the Render Dashboard after first deploy.
+
+services:
+  - type: web
+    name: aijewel-crm
+    runtime: node
+    plan: starter
+    region: singapore
+    # Keep the service awake for Meta webhooks (free tier sleeps and breaks WhatsApp callbacks).
+    rootDir: aijewel-whatsapp-integration/whatsapp-integration
+    buildCommand: npm ci && npm run build && mkdir -p public-crm && cp -R ../../aijewel-crm-demo/aijewel-crm-demo/. public-crm/
+    startCommand: node dist/index.js
+    healthCheckPath: /health
+    disk:
+      name: aijewel-sqlite
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: LISTEN_HOST
+        value: 0.0.0.0
+      - key: DATABASE_FILE
+        value: /var/data/whatsapp.db
+      - key: CRM_STATIC_DIR
+        value: ./public-crm
+      - key: AUTH_REQUIRED
+        value: "true"
+      - key: WHATSAPP_PROVIDER
+        value: meta
+      - key: META_GRAPH_API_VERSION
+        value: v26.0
+      - key: AI_AUTO_REPLY
+        value: "false"
+      - key: ALLOW_PUBLIC_REGISTRATION
+        value: "false"
+      - key: CALLING_ENABLED
+        value: "false"
+      - key: PORT
+        value: "4000"
+      # Secrets — set in Render Dashboard (Environment). Never commit real values.
+      - key: JWT_SECRET
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: META_REVIEWER_EMAIL
+        sync: false
+      - key: META_REVIEWER_PASSWORD
+        sync: false
+      - key: SEED_META_REVIEWER
+        sync: false
+      - key: APP_ENCRYPTION_KEY
+        sync: false
+      - key: META_WABA_ID
+        sync: false
+      - key: META_PHONE_NUMBER_ID
+        sync: false
+      - key: META_ACCESS_TOKEN
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_APP_ID
+        sync: false
+      - key: META_EMBEDDED_SIGNUP_CONFIG_ID
+        sync: false
+      - key: META_BUSINESS_PORTFOLIO_ID
+        sync: false
+      - key: META_BUSINESS_PORTFOLIO_NAME
+        sync: false
+      - key: META_WEBHOOK_VERIFY_TOKEN
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false

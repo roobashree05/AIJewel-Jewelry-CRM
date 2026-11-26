@@ -3,11 +3,93 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AIJewel CRM — Local Demo</title>
+<title>AIJewel CRM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div class="app">
+<div id="authGate" class="auth-gate" hidden>
+  <div class="auth-shell">
+    <div class="auth-card" id="authCard">
+      <div class="auth-brand-block">
+        <div class="auth-logo" aria-hidden="true">AJ</div>
+        <div class="auth-product">AIJewel CRM</div>
+      </div>
+
+      <section id="authLoginPanel" class="auth-panel" data-auth-panel="login" aria-labelledby="authLoginHeading">
+        <h1 id="authLoginHeading" class="auth-heading">Welcome back</h1>
+        <p class="auth-subtitle">Sign in to your jewellery CRM workspace</p>
+        <form id="authLoginForm" class="auth-form" autocomplete="on" novalidate>
+          <div class="auth-field">
+            <label for="authEmail">Email</label>
+            <input id="authEmail" type="email" required placeholder="name@company.com" autocomplete="username" inputmode="email">
+          </div>
+          <div class="auth-field">
+            <label for="authPassword">Password</label>
+            <div class="auth-password-wrap">
+              <input id="authPassword" type="password" required placeholder="Enter your password" autocomplete="current-password" minlength="10">
+              <button type="button" class="auth-eye" data-auth-eye="authPassword" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <p class="auth-error" id="authLoginError" role="alert" hidden></p>
+          <button type="submit" class="auth-btn-primary" id="authLoginBtn">
+            <span class="auth-btn-label">Sign in</span>
+            <span class="auth-btn-loading" hidden>Signing in…</span>
+          </button>
+        </form>
+        <p class="auth-switch">Don't have an account? <button type="button" class="auth-link" id="authGoRegister" data-auth-mode="register">Create account</button></p>
+      </section>
+
+      <section id="authRegisterPanel" class="auth-panel" data-auth-panel="register" hidden aria-labelledby="authRegisterHeading">
+        <h1 id="authRegisterHeading" class="auth-heading">Create account</h1>
+        <p class="auth-subtitle">Set up access to the AIJewel CRM workspace</p>
+        <p class="auth-notice" id="authRegisterClosed" hidden>Self-registration is disabled. Ask your administrator for an account, or return to Sign in.</p>
+        <form id="authRegisterForm" class="auth-form" autocomplete="on" novalidate>
+          <div class="auth-field">
+            <label for="authRegName">Full name</label>
+            <input id="authRegName" type="text" required placeholder="Your full name" autocomplete="name">
+          </div>
+          <div class="auth-field">
+            <label for="authRegEmail">Email</label>
+            <input id="authRegEmail" type="email" required placeholder="name@company.com" autocomplete="username" inputmode="email">
+          </div>
+          <div class="auth-field">
+            <label for="authRegPassword">Password</label>
+            <div class="auth-password-wrap">
+              <input id="authRegPassword" type="password" required placeholder="Create a password" autocomplete="new-password" minlength="10">
+              <button type="button" class="auth-eye" data-auth-eye="authRegPassword" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="auth-field">
+            <label for="authRegPassword2">Confirm password</label>
+            <div class="auth-password-wrap">
+              <input id="authRegPassword2" type="password" required placeholder="Re-enter your password" autocomplete="new-password" minlength="10">
+              <button type="button" class="auth-eye" data-auth-eye="authRegPassword2" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <ul class="auth-reqs" id="authPasswordReqs" aria-live="polite">
+            <li data-req="length">At least 10 characters</li>
+            <li data-req="letter">Contains a letter</li>
+            <li data-req="digit">Contains a number</li>
+            <li data-req="match">Passwords match</li>
+          </ul>
+          <p class="auth-error" id="authRegisterError" role="alert" hidden></p>
+          <button type="submit" class="auth-btn-primary" id="authRegisterBtn">
+            <span class="auth-btn-label">Create account</span>
+            <span class="auth-btn-loading" hidden>Creating account…</span>
+          </button>
+        </form>
+        <p class="auth-switch">Already have an account? <button type="button" class="auth-link" id="authGoLogin" data-auth-mode="login">Sign in</button></p>
+      </section>
+
+      <p class="auth-footnote" id="authHint"></p>
+    </div>
+  </div>
+</div>
+
+<div class="app" id="appShell" hidden>
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark">AJ</div>
@@ -20,8 +102,10 @@
     <header class="topbar">
       <div class="topbar-title" id="topbarTitle">Dashboard</div>
       <div class="topbar-right">
+        <span class="pill" id="authUserPill" hidden></span>
         <span class="pill"><span class="dot-live"></span> System Operational</span>
-        <div class="avatar">AD</div>
+        <button type="button" class="btn btn-sm" id="btnLogout" hidden>Sign out</button>
+        <div class="avatar" id="userAvatar">AJ</div>
       </div>
     </header>
     <main class="content" id="content"></main>
@@ -39,6 +123,7 @@
      mock/demo mode (see js/api.js). -->
 <script src="js/config.js"></script>
 <script>document.write('<script src="' + window.AIJEWEL_API_BASE.replace(/\/+$/, "") + '/socket.io/socket.io.js" onerror="console.warn(\'Backend/Socket.IO not reachable — running in offline/demo mode.\')"><\/script>');</script>
+<script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/wa-connect.js"></script>
 <script src="js/wa-call.js"></script>

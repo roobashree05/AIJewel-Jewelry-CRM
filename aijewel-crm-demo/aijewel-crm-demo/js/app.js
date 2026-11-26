@@ -3,7 +3,8 @@
    ============================================================ */
 
 Store.load();
-if (typeof Backend !== "undefined") Backend.init(); // js/api.js — no-op fallback to mock data if backend is offline
+// Backend.init() runs after Auth.bootstrap in startApp() so AUTH_REQUIRED cannot
+// silently fall through to mock CRM screens for Meta App Review.
 
 const NAV = [
   {id:"dashboard", label:"Dashboard", ic:"◆"},
@@ -26,6 +27,7 @@ let state = { view:"dashboard", leadPage:1, leadPageSize:8, leadSearch:"", leadF
 function el(html){ const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 function $(sel, root=document){ return root.querySelector(sel); }
 function $all(sel, root=document){ return [...root.querySelectorAll(sel)]; }
+function esc(v){ return String(v==null?"":v).replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
 
 function toast(msg){
   const wrap = $("#toastWrap");
@@ -56,11 +58,250 @@ function renderShell(){
 }
 
 function navigate(view, opts={}){
+  if (window.Auth && Auth.needsLogin && Auth.needsLogin()) {
+    showAuthGate();
+    return;
+  }
   state.view = view;
   Object.assign(state, opts);
   $all(".nav-item").forEach(n => n.classList.toggle("active", n.dataset.view === view));
   render();
 }
+
+function initialsOf(user){
+  const n = String((user && (user.name || user.email)) || "AJ").trim();
+  const parts = n.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return n.slice(0, 2).toUpperCase();
+}
+
+function updateUserChrome(){
+  const user = window.Auth && Auth.user;
+  const avatar = $("#userAvatar");
+  const pill = $("#authUserPill");
+  const logout = $("#btnLogout");
+  if (avatar) avatar.textContent = initialsOf(user);
+  if (pill) {
+    if (user) {
+      pill.hidden = false;
+      pill.textContent = (user.name || user.email) + (user.role ? " · " + user.role : "");
+    } else {
+      pill.hidden = true;
+      pill.textContent = "";
+    }
+  }
+  if (logout) logout.hidden = !(window.Auth && (Auth.isAuthenticated() || Auth.authRequired));
+}
+
+function setAuthBusy(btn, busy){
+  if (!btn) return;
+  btn.disabled = !!busy;
+  const label = btn.querySelector(".auth-btn-label");
+  const loading = btn.querySelector(".auth-btn-loading");
+  if (label) label.hidden = !!busy;
+  if (loading) loading.hidden = !busy;
+}
+
+function clearAuthErrors(){
+  const le = $("#authLoginError"); if (le) { le.hidden = true; le.textContent = ""; }
+  const re = $("#authRegisterError"); if (re) { re.hidden = true; re.textContent = ""; }
+}
+
+function passwordStrengthIssue(pw){
+  if (!pw || pw.length < 10) return "Password must be at least 10 characters.";
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "Password must contain letters and numbers.";
+  return null;
+}
+
+function updateRegisterPasswordHints(){
+  const pw = ($("#authRegPassword") && $("#authRegPassword").value) || "";
+  const pw2 = ($("#authRegPassword2") && $("#authRegPassword2").value) || "";
+  const map = {
+    length: pw.length >= 10,
+    letter: /[A-Za-z]/.test(pw),
+    digit: /\d/.test(pw),
+    match: pw.length > 0 && pw === pw2,
+  };
+  $all("#authPasswordReqs [data-req]").forEach((li) => {
+    const ok = map[li.dataset.req];
+    li.classList.toggle("ok", !!ok);
+    li.classList.toggle("bad", pw.length > 0 && !ok);
+  });
+}
+
+function setAuthMode(mode){
+  const loginPanel = $("#authLoginPanel");
+  const registerPanel = $("#authRegisterPanel");
+  const isRegister = mode === "register";
+  if (loginPanel) {
+    loginPanel.hidden = isRegister;
+    loginPanel.setAttribute("aria-hidden", isRegister ? "true" : "false");
+  }
+  if (registerPanel) {
+    registerPanel.hidden = !isRegister;
+    registerPanel.setAttribute("aria-hidden", isRegister ? "false" : "true");
+  }
+  clearAuthErrors();
+  syncRegisterAvailability();
+  if (isRegister) updateRegisterPasswordHints();
+  const focusId = isRegister ? "authRegName" : "authEmail";
+  const focusEl = document.getElementById(focusId);
+  if (focusEl && !focusEl.disabled) setTimeout(() => focusEl.focus(), 40);
+}
+
+function syncRegisterAvailability(){
+  const open = !!(window.Auth && Auth.registrationOpen);
+  const closed = $("#authRegisterClosed");
+  const form = $("#authRegisterForm");
+  const btn = $("#authRegisterBtn");
+  if (closed) closed.hidden = open;
+  if (form) {
+    $all("input", form).forEach((input) => { input.disabled = !open; });
+  }
+  if (btn) btn.disabled = !open;
+}
+
+function showAuthGate(){
+  const gate = $("#authGate");
+  const shell = $("#appShell");
+  if (gate) gate.hidden = false;
+  if (shell) shell.hidden = true;
+  setAuthMode("login");
+  const hint = $("#authHint");
+  if (hint) {
+    if (!Auth.backendReachable) {
+      hint.textContent = "Backend is unreachable. Start the WhatsApp integration server, then reload.";
+    } else if (Auth.authRequired) {
+      hint.textContent = "Use the account credentials provided by your administrator.";
+    } else {
+      hint.textContent = "Local demo mode: sign in when AUTH_REQUIRED is enabled on the backend.";
+    }
+  }
+}
+
+function showAppShell(){
+  const gate = $("#authGate");
+  const shell = $("#appShell");
+  if (gate) gate.hidden = true;
+  if (shell) shell.hidden = false;
+  updateUserChrome();
+}
+
+function bindAuthForms(){
+  $all("[data-auth-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => setAuthMode(btn.dataset.authMode));
+  });
+
+  $all("[data-auth-eye]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const input = document.getElementById(btn.dataset.authEye);
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.textContent = show ? "Hide" : "Show";
+      btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    });
+  });
+
+  const regPw = $("#authRegPassword");
+  const regPw2 = $("#authRegPassword2");
+  if (regPw) regPw.addEventListener("input", updateRegisterPasswordHints);
+  if (regPw2) regPw2.addEventListener("input", updateRegisterPasswordHints);
+
+  const loginForm = $("#authLoginForm");
+  if (loginForm) loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#authLoginError");
+    const btn = $("#authLoginBtn");
+    clearAuthErrors();
+    const email = String(($("#authEmail") && $("#authEmail").value) || "").trim();
+    const password = String(($("#authPassword") && $("#authPassword").value) || "");
+    if (!email || !password) {
+      if (err) { err.hidden = false; err.textContent = "Enter your email and password."; }
+      return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      if (err) { err.hidden = false; err.textContent = "Enter a valid email address."; }
+      return;
+    }
+    setAuthBusy(btn, true);
+    const result = await Auth.login(email, password);
+    setAuthBusy(btn, false);
+    if (!result.ok) {
+      if (err) { err.hidden = false; err.textContent = result.error || "Sign-in failed."; }
+      return;
+    }
+    await enterAuthenticatedApp();
+  });
+
+  const regForm = $("#authRegisterForm");
+  if (regForm) regForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = $("#authRegisterError");
+    const btn = $("#authRegisterBtn");
+    clearAuthErrors();
+    if (!(window.Auth && Auth.registrationOpen)) {
+      if (err) { err.hidden = false; err.textContent = "Self-registration is disabled."; }
+      return;
+    }
+    const name = String(($("#authRegName") && $("#authRegName").value) || "").trim();
+    const email = String(($("#authRegEmail") && $("#authRegEmail").value) || "").trim();
+    const password = String(($("#authRegPassword") && $("#authRegPassword").value) || "");
+    const password2 = String(($("#authRegPassword2") && $("#authRegPassword2").value) || "");
+    if (!name) {
+      if (err) { err.hidden = false; err.textContent = "Full name is required."; }
+      return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      if (err) { err.hidden = false; err.textContent = "Enter a valid email address."; }
+      return;
+    }
+    const pwIssue = passwordStrengthIssue(password);
+    if (pwIssue) {
+      if (err) { err.hidden = false; err.textContent = pwIssue; }
+      updateRegisterPasswordHints();
+      return;
+    }
+    if (password !== password2) {
+      if (err) { err.hidden = false; err.textContent = "Passwords do not match."; }
+      updateRegisterPasswordHints();
+      return;
+    }
+    setAuthBusy(btn, true);
+    const result = await Auth.register(name, email, password);
+    setAuthBusy(btn, false);
+    if (!result.ok) {
+      if (err) { err.hidden = false; err.textContent = result.error || "Registration failed."; }
+      return;
+    }
+    await enterAuthenticatedApp();
+  });
+
+  const logout = $("#btnLogout");
+  if (logout) logout.addEventListener("click", async () => {
+    await Auth.logout();
+    if (typeof Backend !== "undefined") {
+      Backend.online = false;
+      if (Backend._socket) { try { Backend._socket.disconnect(); } catch (e) {} Backend._socket = null; }
+    }
+    showAuthGate();
+    toast("Signed out");
+  });
+}
+
+async function enterAuthenticatedApp(){
+  showAppShell();
+  renderShell();
+  if (typeof Backend !== "undefined") await Backend.init();
+  navigate("dashboard");
+  toast("Signed in as " + (Auth.user && (Auth.user.name || Auth.user.email)));
+}
+
+window.onAuthSessionExpired = async function onAuthSessionExpired(){
+  if (!window.Auth || !Auth.authRequired) return;
+  await Auth.logout();
+  showAuthGate();
+};
 
 function render(){
   const content = $("#content");
@@ -1852,15 +2093,43 @@ function renderNotifications(){
 /* ---------------- Users ---------------- */
 function renderUsers(){
   const wrap = el(`<div class="view active"></div>`);
-  const users = Store.data.users;
+  const live = typeof Backend !== "undefined" && Backend.isOnline();
+  const me = window.Auth && Auth.user;
+  const canManage = live && me && me.role === "admin";
+  const apiUsers = live ? (Backend.getUsers() || []) : [];
+  const users = apiUsers.length ? apiUsers.map(u => ({
+    name: u.name,
+    email: u.email,
+    role: u.role,
+    status: u.active ? "Active" : "Disabled",
+    lastLogin: u.last_login_at || null,
+  })) : (live ? [] : Store.data.users);
+
   wrap.innerHTML = `
-    <div class="page-head"><div><h2>Users</h2><div class="page-sub">Role-based access control</div></div>
-      <button class="btn btn-gold">+ Add User</button></div>
+    <div class="page-head"><div><h2>Users</h2><div class="page-sub">${live ? (canManage ? "Live accounts from the auth API" : "Signed-in users (admin can manage accounts)") : "Demo mock users — sign in with AUTH_REQUIRED for live accounts"}</div></div>
+      ${canManage ? `<button class="btn btn-gold" id="btnAddUser">+ Add User</button>` : ""}</div>
     <div class="table-wrap"><table>
       <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Last Login</th></tr></thead>
-      <tbody>${users.map(u=>`<tr><td><b>${u.name}</b></td><td class="muted">${u.email}</td><td>${u.role.replace(/_/g," ")}</td><td><span class="badge ${u.status==='Active'?'b-active':'b-lost'}">${u.status}</span></td><td class="muted">${fmtDate(u.lastLogin)}</td></tr>`).join("")}</tbody>
+      <tbody>${users.length ? users.map(u=>`<tr><td><b>${esc(u.name)}</b></td><td class="muted">${esc(u.email)}</td><td>${esc(String(u.role||"").replace(/_/g," "))}</td><td><span class="badge ${u.status==='Active'?'b-active':'b-lost'}">${esc(u.status)}</span></td><td class="muted">${u.lastLogin ? fmtDate(u.lastLogin) : "—"}</td></tr>`).join("") : `<tr><td colspan="5"><div class="empty"><b>${live ? "No users loaded" : "No demo users"}</b></div></td></tr>`}</tbody>
     </table></div>
   `;
+
+  if (live && canManage && !apiUsers.length) {
+    Backend.refreshUsers().then(() => { if (state.view === "users") render(); });
+  }
+
+  const addBtn = $("#btnAddUser", wrap);
+  if (addBtn) addBtn.addEventListener("click", async () => {
+    const email = prompt("New user email:");
+    if (!email) return;
+    const name = prompt("Full name:") || "";
+    const password = prompt("Temporary password (10+ chars, letters and numbers):") || "";
+    const role = (prompt("Role: admin or agent", "agent") || "agent").toLowerCase() === "admin" ? "admin" : "agent";
+    const r = await Backend.createUser({ email, name, password, role });
+    if (!r.ok) { toast(r.error || "Could not create user"); return; }
+    toast("User created");
+    render();
+  });
   return wrap;
 }
 
@@ -1915,6 +2184,14 @@ function renderSettings(){
       </div>
     </div>
     <div class="card" style="margin-top:14px;">
+      <div class="card-title">Account</div>
+      <div class="kv">
+        <span class="k">Signed in</span><span>${window.Auth && Auth.user ? esc(Auth.user.email) : "Not signed in"}</span>
+        <span class="k">Role</span><span>${window.Auth && Auth.user ? esc(Auth.user.role) : "—"}</span>
+        <span class="k">API auth</span><span>${window.Auth && Auth.authRequired ? "Required (JWT)" : "Optional (local demo)"}</span>
+      </div>
+    </div>
+    <div class="card" style="margin-top:14px;">
       <div class="card-title">Demo Data</div>
       <p class="muted" style="font-size:12.5px;margin-bottom:10px;">Reset all demo data back to the original seed (100+ leads, conversations, campaigns, etc).</p>
       <button class="btn" id="btnReset">Reset Demo Data</button>
@@ -1939,5 +2216,33 @@ const RENDERERS = {
 };
 
 /* ---------------- Init ---------------- */
-renderShell();
-navigate("dashboard");
+async function startApp(){
+  bindAuthForms();
+  renderShell();
+  if (window.Auth) await Auth.probe();
+  else {
+    showAppShell();
+    if (typeof Backend !== "undefined") await Backend.init();
+    navigate("dashboard");
+    return;
+  }
+
+  if (Auth.needsLogin()) {
+    showAuthGate();
+    return;
+  }
+
+  // AUTH_REQUIRED=false (local mock) or already signed in / token override.
+  showAppShell();
+  if (typeof Backend !== "undefined") await Backend.init();
+  if (Auth.isAuthenticated() && Auth.user && Auth.user.role === "admin" && Backend.isOnline()) {
+    Backend.refreshUsers().catch(() => {});
+  }
+  navigate("dashboard");
+}
+
+startApp().catch((e) => {
+  console.error("AIJewel CRM failed to start", e);
+  showAppShell();
+  navigate("dashboard");
+});

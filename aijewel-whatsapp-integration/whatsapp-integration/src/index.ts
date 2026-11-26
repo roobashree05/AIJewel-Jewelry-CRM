@@ -1,5 +1,7 @@
 import express from "express";
 import http from "http";
+import path from "path";
+import fs from "fs";
 import cors from "cors";
 import { config, webhookUrl } from "./config";
 import { isAllowedOrigin } from "./utils/cors";
@@ -18,7 +20,7 @@ import { connectionRouter } from "./routes/connection.routes";
 import { aiRouter } from "./routes/ai.routes";
 import { authRouter } from "./routes/auth.routes";
 import { authMiddleware, attachUser, requireRole } from "./auth/auth";
-import { ensureBootstrapAdmin } from "./auth/bootstrap";
+import { ensureBootstrapAdmin, ensureMetaReviewer } from "./auth/bootstrap";
 import { securityHeaders, rateLimit } from "./middleware/security";
 import { validateMetaConfig } from "./utils/metaConfig";
 import { applyStoredConfig, activeMode, resolveMetaAccessToken } from "./connection/state";
@@ -38,12 +40,15 @@ if (config.auth.required && config.auth.jwtSecret.length < 32) {
 if (config.nodeEnv === "production" && !config.auth.required) {
   refuseToStart("NODE_ENV=production requires AUTH_REQUIRED=true (the API has no other access control). For local testing leave NODE_ENV unset.");
 }
-if (config.nodeEnv === "production" && config.corsOrigins.length === 0) {
-  refuseToStart("NODE_ENV=production requires CORS_ORIGINS (the address of your CRM website, e.g. https://crm.yourdomain.com).");
+if (config.nodeEnv === "production" && config.corsOrigins.length === 0 && !config.publicBaseUrl) {
+  refuseToStart("NODE_ENV=production requires CORS_ORIGINS or PUBLIC_BASE_URL (your permanent HTTPS CRM address, e.g. https://aijewel.onrender.com).");
 }
 const adminResult = ensureBootstrapAdmin();
 if (adminResult === "created") console.log("[auth] first administrator created from ADMIN_EMAIL (you can now remove ADMIN_PASSWORD from .env).");
 if (adminResult === "weak-password") console.warn("[auth] ADMIN_PASSWORD is too weak (needs 10+ characters with letters and numbers), so no administrator was created.");
+const reviewerResult = ensureMetaReviewer();
+if (reviewerResult === "created") console.log("[auth] Meta App Review demo user created from META_REVIEWER_EMAIL.");
+if (reviewerResult === "weak-password") console.warn("[auth] META_REVIEWER_PASSWORD is too weak (needs 10+ characters with letters and numbers).");
 if (config.auth.required && Repo.countUsers() === 0) console.warn("[auth] AUTH_REQUIRED=true but there are no users yet. Set ADMIN_EMAIL and ADMIN_PASSWORD in .env and restart.");
 
 const app = express();
@@ -80,6 +85,7 @@ app.use(express.json({ limit: "1mb" }));
 const loginLimiter = rateLimit(config.security.loginRateLimitPerMinute);
 const apiLimiter = rateLimit(config.security.rateLimitPerMinute); // one shared instance, so the counters persist between requests
 app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/register", loginLimiter);
 app.use("/api", (req, res, next) => (req.path.startsWith("/webhook/") ? next() : apiLimiter(req, res, next)));
 
 // Reports only whether things are configured — never any secret value.
@@ -126,8 +132,45 @@ app.use("/api/kb", kbRouter);
 app.use("/api/connection", requireRole("admin"), connectionRouter);
 app.use("/api/ai", aiRouter);
 
-// Unknown API paths and any error come back as JSON (the CRM expects JSON, not an HTML error page).
+// Unknown API paths come back as JSON (the CRM expects JSON, not an HTML error page).
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found." }));
+
+/** Serve the existing CRM static files from the same origin as the API (no UI changes). */
+function resolveCrmStaticDir(): string | null {
+  const candidates = [
+    config.crmStaticDir,
+    path.resolve(process.cwd(), "public-crm"),
+    path.resolve(process.cwd(), "../../aijewel-crm-demo/aijewel-crm-demo"),
+    path.resolve(__dirname, "../../../aijewel-crm-demo/aijewel-crm-demo"),
+  ].filter(Boolean) as string[];
+  for (const dir of candidates) {
+    try {
+      if (fs.existsSync(path.join(dir, "index.html"))) return path.resolve(dir);
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
+const crmDir = resolveCrmStaticDir();
+if (crmDir) {
+  console.log("[crm] serving existing CRM UI from " + crmDir);
+  app.use(
+    express.static(crmDir, {
+      index: false,
+      dotfiles: "ignore",
+      setHeaders: (res, filePath) => {
+        const ext = path.extname(filePath).toLowerCase();
+        if (ext === ".html" || ext === ".js" || ext === ".css") res.setHeader("Cache-Control", "no-store");
+      },
+    })
+  );
+  app.get("/", (_req, res) => res.sendFile(path.join(crmDir, "index.html")));
+} else {
+  console.warn("[crm] CRM static folder not found. API-only mode. Set CRM_STATIC_DIR to the folder that contains index.html.");
+}
+
 app.use((err: any, _req: any, res: any, _next: any) => {
   if (err && /Not allowed by CORS/.test(err.message)) return res.status(403).json({ error: "This website address is not allowed to use the API. Add it to CORS_ORIGINS in the backend .env." });
   if (err && (err.type === "entity.too.large" || err.status === 413)) return res.status(413).json({ error: "The request is too large." });
@@ -142,8 +185,8 @@ const server = http.createServer(app);
 initRealtime(server);
 
 resolveMetaAccessToken().then(() => {
-  server.listen(config.port, () => {
-    console.log(`AIJewel WhatsApp integration listening on http://localhost:${config.port}`);
+  server.listen(config.port, config.listenHost, () => {
+    console.log(`AIJewel WhatsApp integration listening on http://${config.listenHost}:${config.port}`);
     console.log(`Provider: ${activeMode()}`);
     // Re-link automatically after a restart if this server was already scanned in.
     if (activeMode() === "qr" && qrSession.hasSavedSession()) qrSession.start().catch(() => {});

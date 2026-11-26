@@ -16,9 +16,12 @@
 
 const API_BASE = String(window.AIJEWEL_API_BASE || "http://localhost:4000").replace(/\/+$/, "");
 
-// Sign-in token for a backend that has AUTH_REQUIRED=true. Set window.AIJEWEL_API_TOKEN in js/config.js
-// (see the backend README: `npm run auth:token`). Nothing is sent when no token is configured.
+// Sign-in token: session from Auth.login (sessionStorage) or optional window.AIJEWEL_API_TOKEN override in js/config.js.
 function apiToken() {
+  if (window.Auth && typeof window.Auth.getToken === "function") {
+    const t = window.Auth.getToken();
+    if (t) return t;
+  }
   try {
     return String(window.AIJEWEL_API_TOKEN || sessionStorage.getItem("aijewel_api_token") || "").trim();
   } catch (e) {
@@ -29,7 +32,7 @@ function apiToken() {
 let _authToastShown = false;
 function friendlyHttpError(status, serverMsg) {
   if (serverMsg) return serverMsg; // the backend already explains its own errors
-  if (status === 401) return "Sign-in required or your session expired. Check AIJEWEL_API_TOKEN in js/config.js.";
+  if (status === 401) return "Sign-in required or your session expired. Please sign in again.";
   if (status === 403) return "You do not have permission to do this.";
   if (status === 413) return "The request is too large.";
   if (status === 429) return "Too many requests. Please wait a moment and try again.";
@@ -49,9 +52,12 @@ async function apiCall(path, opts = {}) {
     } catch (e) {
       /* empty/non-JSON body is fine */
     }
-    if (res.status === 401 && !_authToastShown && typeof toast === "function") {
+    if (res.status === 401 && !_authToastShown) {
       _authToastShown = true;
-      toast(friendlyHttpError(401));
+      if (typeof toast === "function") toast(friendlyHttpError(401, data && data.error));
+      if (window.Auth && window.Auth.authRequired && typeof window.onAuthSessionExpired === "function") {
+        window.onAuthSessionExpired();
+      }
     }
     const serverMsg = data && data.error;
     return { ok: res.ok, status: res.status, data, error: res.ok ? serverMsg : friendlyHttpError(res.status, serverMsg) };
@@ -80,11 +86,12 @@ const Backend = {
   _pollTimer: null,
 
   async init() {
+    _authToastShown = false;
     const health = await apiCall("/health");
     if (health.ok && health.data && health.data.authRequired && !apiToken()) {
-      // The backend demands a login but no token is configured: say so instead of showing empty "live" screens.
+      // Login gate (Auth) should already be showing; do not load mock CRM as a fake live session.
       this.online = false;
-      if (typeof toast === "function") toast("This backend requires sign-in. Set AIJEWEL_API_TOKEN in js/config.js, then reload.");
+      if (typeof toast === "function") toast("This backend requires sign-in. Please log in to continue.");
     } else if (health.ok) {
       this.online = true;
       this.provider = (health.data && health.data.provider) || "mock";
@@ -100,14 +107,17 @@ const Backend = {
         this.refreshAi(),
       ]);
       this._connectSocket();
-      toast(`Connected to live backend (${this.provider} provider)`);
+      if (typeof toast === "function") toast(`Connected to live backend (${this.provider} provider)`);
     } else {
       this.online = false; // stays in the original demo/mock mode
     }
     // Refresh whatever the user is currently looking at, in case it
     // rendered from mock data before this async check finished.
     this.syncModeLabel();
-    if (["whatsapp", "calls", "dashboard", "leads", "leadDetail", "audit", "customers", "calendar", "knowledge", "settings"].includes(state.view)) render();
+    if (typeof state !== "undefined" && typeof render === "function" &&
+        ["whatsapp", "calls", "dashboard", "leads", "leadDetail", "audit", "customers", "calendar", "knowledge", "settings", "users"].includes(state.view)) {
+      render();
+    }
   },
 
   syncModeLabel() {
@@ -617,6 +627,22 @@ const Backend = {
   async createArticle(payload) {
     const res = await apiCall("/api/kb", { method: "POST", body: JSON.stringify(payload) });
     await this.refreshKB();
+    return res;
+  },
+
+  // ---- Users (admin API when AUTH is on) ----
+  _users: [],
+  async refreshUsers() {
+    const res = await apiCall("/api/auth/users");
+    if (res.ok && Array.isArray(res.data)) this._users = res.data;
+    return res;
+  },
+  getUsers() {
+    return this._users;
+  },
+  async createUser(payload) {
+    const res = await apiCall("/api/auth/users", { method: "POST", body: JSON.stringify(payload) });
+    if (res.ok) await this.refreshUsers();
     return res;
   },
 };
